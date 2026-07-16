@@ -1,0 +1,9 @@
+version: '3.8'
+services:
+  dedupe:
+    build: .
+    volumes:
+      - ./data:/app/data
+    stdin_open: true
+    tty: true
+    command: --input /app/data/sample_files
