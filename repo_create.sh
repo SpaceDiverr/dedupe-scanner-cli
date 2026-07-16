@@ -1,5 +1,6 @@
 #!/bin/bash
-# Скрипт для инициализации Git-репозитория, создания удалённого репозитория на GitHub и пуша.
+# Скрипт для отправки файлов в уже существующий пустой репозиторий на GitHub.
+# Предполагается, что GitHub CLI (gh) установлен и авторизован.
 
 set -e
 
@@ -16,22 +17,50 @@ if ! gh auth status &> /dev/null; then
     exit 1
 fi
 
-# Инициализируем Git
-git init
+# Имя репозитория (уже создан пустой)
+REPO_NAME="dedupe-scanner-cli"
+GITHUB_USER=$(gh api user -q .login)
+
+# Инициализируем Git (если не инициализирован)
+if [ ! -d .git ]; then
+    git init
+fi
 
 # Добавляем все файлы
 git add .
 
-# Делаем первый коммит
-git commit -m "Initial commit: Поиск дублирующихся файлов"
+# Делаем коммит, если есть изменения
+if git diff --staged --quiet; then
+    echo "Нет изменений для коммита. Пропускаем коммит."
+else
+    git commit -m "Initial commit: Поиск дублирующихся файлов"
+fi
 
-# Создаём репозиторий на GitHub (публичный)
-# Если нужен приватный, замените --public на --private
-REPO_NAME="dedupe-scanner-cli"
-gh repo create "$REPO_NAME" --public --source=. --remote=origin --push
+# Добавляем remote origin, если его нет
+if ! git remote get-url origin > /dev/null 2>&1; then
+    git remote add origin "https://github.com/$GITHUB_USER/$REPO_NAME.git"
+else
+    echo "Remote origin уже существует."
+fi
 
-# Если репозиторий уже существует, можно пропустить создание и добавить remote вручную:
-# git remote add origin https://github.com/<username>/$REPO_NAME.git
-# git push -u origin main
+# Убеждаемся, что ветка main существует
+if ! git show-ref --verify --quiet refs/heads/main; then
+    # Если ветки main нет, создаём её из текущей ветки
+    CURRENT_BRANCH=$(git branch --show-current)
+    if [ -z "$CURRENT_BRANCH" ]; then
+        # Нет коммитов? Тогда создаём пустую ветку main
+        git checkout -b main
+    else
+        git branch -m "$CURRENT_BRANCH" main
+    fi
+fi
 
-echo "✅ Репозиторий успешно создан и залит на GitHub: https://github.com/$(gh api user -q .login)/$REPO_NAME"
+# Переключаемся на main (если не на ней)
+if [ "$(git branch --show-current)" != "main" ]; then
+    git checkout main
+fi
+
+# Отправляем в репозиторий
+git push -u origin main
+
+echo "✅ Код успешно отправлен в репозиторий: https://github.com/$GITHUB_USER/$REPO_NAME"
